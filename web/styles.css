@@ -2262,7 +2262,6 @@ button:active{
 
 /* Primary actions */
 #applySessionRole,
-#refresh,
 #openDailyXlsx,
 #openGmWeeklyXlsx{
   background:linear-gradient(180deg, var(--bg-eff6ff), var(--bg-dbeafe));
@@ -2271,11 +2270,21 @@ button:active{
   box-shadow:0 1px 0 rgba(255,255,255,0.8) inset;
 }
 #applySessionRole:hover,
-#refresh:hover,
 #openDailyXlsx:hover,
 #openGmWeeklyXlsx:hover{
   background:linear-gradient(180deg, var(--bg-dbeafe), #bfdbfe);
   border-color:#60a5fa;
+}
+
+/* Header Refresh button: red so it stands out (works in light and dark mode) */
+#refresh{
+  background:var(--danger);
+  border-color:var(--danger);
+  color:#fff;
+}
+#refresh:hover{
+  background:color-mix(in srgb, var(--danger) 82%, #000);
+  border-color:color-mix(in srgb, var(--danger) 82%, #000);
 }
 
 /* Secondary actions */
