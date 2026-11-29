@@ -25,3 +25,11 @@ for (const { page, dir, first } of pages) {
     assert.doesNotThrow(() => new vm.Script(readPageSource(page, dir)));
   });
 }
+
+test("header Refresh button is styled red using the danger colour token", () => {
+  const css = fs.readFileSync(new URL("../../web/styles.css", import.meta.url), "utf8");
+  const rule = css.match(/(?:^|\n)#refresh\{([^}]*)\}/);
+  assert.ok(rule, "a dedicated #refresh rule exists");
+  assert.match(rule[1], /background:\s*var\(--danger\)/);
+  assert.match(rule[1], /color:\s*#fff/);
+});
