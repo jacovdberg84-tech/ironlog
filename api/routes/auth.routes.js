@@ -8,6 +8,7 @@ import {
   clientOf, createSession, endSession, endUserSessions, ensureSignInTables, listSessions, lockedAccounts, recordFailure, recordSuccess,
   signInAllowed, unlockAccount,
 } from "../utils/signInSecurity.js";
+import { ensureUserAccessColumns, restoreUserAccess, revokeUserAccess } from "../utils/userAccess.js";
 
 export const VALID_ROLES = [
   "admin",
@@ -242,6 +243,7 @@ export default async function authRoutes(app) {
   db.prepare(`CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id)`).run();
   // Wrong-password lockout and the signed-in sessions list (utils/signInSecurity.js).
   ensureSignInTables(db);
+  ensureUserAccessColumns(db);
   db.prepare(`
     CREATE TABLE IF NOT EXISTS permissions (
       key TEXT PRIMARY KEY,
@@ -642,7 +644,7 @@ export default async function authRoutes(app) {
       .prepare(
         `
       SELECT id, username, full_name, role, active, created_at, department, allowed_tabs, roles_json,
-        allowed_locations, ms_email, ms_oid, ms_only, ms_roles_from_groups,
+        allowed_locations, ms_email, ms_oid, ms_only, ms_roles_from_groups, revoked_at, revoked_by, revoke_reason,
         CASE WHEN password_hash IS NOT NULL AND length(trim(password_hash)) > 0 THEN 1 ELSE 0 END AS has_password,
         CASE WHEN pin_hash IS NOT NULL AND length(trim(pin_hash)) > 0 THEN 1 ELSE 0 END AS has_pin
       FROM users
@@ -667,6 +669,9 @@ export default async function authRoutes(app) {
         microsoft_linked: Boolean(r.ms_oid),
         microsoft_only: Number(r.ms_only) === 1,
         roles_from_groups: Number(r.ms_roles_from_groups) === 1,
+        revoked_at: r.revoked_at || null,
+        revoked_by: r.revoked_by || null,
+        revoke_reason: r.revoke_reason || null,
       }));
     return { ok: true, rows };
   });
@@ -685,12 +690,17 @@ export default async function authRoutes(app) {
       : (body.role ? [body.role] : []);
     const roles = parseRoles(JSON.stringify(rolesInput), "operator");
     const role = pickPrimaryRole(roles);
-    const active = body.active === 0 || body.active === false ? 0 : 1;
+    // The user form does not send "active": an existing user keeps theirs (a removed user stays removed;
+    // use Restore access), a new user starts switched on.
+    const active = body.active === 0 || body.active === false ? 0
+      : body.active === 1 || body.active === true ? 1
+      : Number(getByUsername.get(username)?.active ?? 1) === 1 ? 1 : 0;
     const password = String(body.password || "").trim();
     const existingMsOnly = Number(getByUsername.get(username)?.ms_only) === 1;
     const wantMsOnly = body.microsoft_only != null ? Boolean(body.microsoft_only) : existingMsOnly;
     if (wantMsOnly && password) return reply.code(400).send({ error: "A Microsoft-only user has no password. Untick 'Microsoft sign-in only' to give them one." });
-    const issueSetup = !wantMsOnly && (body.issue_setup_code === true || !password);
+    // A switched-off (removed) user gets no setup code; Restore access issues one.
+    const issueSetup = active === 1 && !wantMsOnly && (body.issue_setup_code === true || !password);
     // Only real sites; a screen name typed here would hide every site's records from the person.
     const siteCheck = Object.prototype.hasOwnProperty.call(body, "allowed_locations")
       ? checkAllowedLocations(db, body.allowed_locations)
@@ -914,6 +924,34 @@ export default async function authRoutes(app) {
     const ended = endUserSessions(db, username);
     writeAudit(db, req, { module: "auth", action: "session.sign_out_everywhere", entity_type: "user", entity_id: username, payload: { ended } });
     return { ok: true, ended };
+  });
+
+  // Remove a person's access: switched off, password/PIN/setup code wiped, signed out everywhere, phone alerts stopped.
+  app.post("/users/:username/revoke", async (req, reply) => {
+    if (!requireAdmin(req, reply)) return;
+    const before = getByUsername.get(String(req.params.username || "").trim());
+    const r = revokeUserAccess(db, req.params.username, { by: getRequestUsername(req), reason: req.body?.reason });
+    if (!r.ok) return reply.code(r.status).send({ error: r.error });
+    writeAudit(db, req, {
+      module: "auth", action: "user.revoke", entity_type: "user", entity_id: r.username,
+      before: userPayload(before), after: userPayload(getByUsername.get(r.username)),
+      payload: { reason: String(req.body?.reason || "").slice(0, 300) || null, ended_sessions: r.ended_sessions, removed_devices: r.removed_devices },
+    });
+    return r;
+  });
+
+  // Give access back. They choose a new password with the setup code (Microsoft-only users just sign in).
+  app.post("/users/:username/restore", async (req, reply) => {
+    if (!requireAdmin(req, reply)) return;
+    const r = restoreUserAccess(db, req.params.username);
+    if (!r.ok) return reply.code(r.status).send({ error: r.error });
+    let setup_code = null;
+    if (!r.microsoft_only) {
+      setup_code = issueSetupCode();
+      db.prepare(`UPDATE users SET setup_code_hash = ?, setup_code_expires_at = datetime('now', '+7 days') WHERE username = ?`).run(hashPassword(setup_code), r.username);
+    }
+    writeAudit(db, req, { module: "auth", action: "user.restore", entity_type: "user", entity_id: r.username, after: userPayload(getByUsername.get(r.username)) });
+    return { ok: true, username: r.username, setup_code };
   });
 
   app.post("/users/:username/unlock", async (req, reply) => {
