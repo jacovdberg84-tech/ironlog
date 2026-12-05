@@ -209,6 +209,10 @@
     const nativeConfirm = global.confirm.bind(global);
     global.alert = (m) => nativeAlert(m == null ? m : t(String(m)));
     global.confirm = (m) => nativeConfirm(m == null ? m : t(String(m)));
+    if (global.prompt) {
+      const nativePrompt = global.prompt.bind(global);
+      global.prompt = (m, d) => nativePrompt(m == null ? m : t(String(m)), d);
+    }
   }
 
   if (typeof document !== "undefined") {

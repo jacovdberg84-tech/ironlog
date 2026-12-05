@@ -122,9 +122,11 @@ async function loadAdminUsers() {
       const tr = document.createElement("tr");
       const rolesText = Array.isArray(r.roles) && r.roles.length ? r.roles.join(", ") : String(r.role || "operator");
       const locText = Array.isArray(r.allowed_locations) && r.allowed_locations.length ? r.allowed_locations.join(", ") : "all";
-      tr.innerHTML = `<td>${escapeHtml(r.username)}</td><td>${escapeHtml(r.full_name || "")}</td><td>${escapeHtml(r.department || "")}</td><td>${escapeHtml(rolesText)}</td><td>${escapeHtml(locText)}</td><td>${r.active ? "yes" : "no"}</td><td>${r.has_password ? "yes" : "no"}</td><td>${r.has_pin ? "yes" : "no"}</td><td>${r.microsoft_email ? `${escapeHtml(r.microsoft_email)} <span class="pill ${r.microsoft_linked ? "pill-green" : "pill-gray"}">${r.microsoft_linked ? "Linked" : "Invited"}</span>${r.microsoft_only ? ' <span class="pill pill-blue">Microsoft only</span>' : ""}${r.roles_from_groups ? ' <span class="pill pill-blue">Roles from groups</span>' : ""}` : ""}</td>`;
+      const activeText = r.active ? "yes" : r.revoked_at ? '<span class="pill pill-red">Access removed</span>' : "no";
+      tr.innerHTML = `<td>${escapeHtml(r.username)}</td><td>${escapeHtml(r.full_name || "")}</td><td>${escapeHtml(r.department || "")}</td><td>${escapeHtml(rolesText)}</td><td>${escapeHtml(locText)}</td><td>${activeText}</td><td>${r.has_password ? "yes" : "no"}</td><td>${r.has_pin ? "yes" : "no"}</td><td>${r.microsoft_email ? `${escapeHtml(r.microsoft_email)} <span class="pill ${r.microsoft_linked ? "pill-green" : "pill-gray"}">${r.microsoft_linked ? "Linked" : "Invited"}</span>${r.microsoft_only ? ' <span class="pill pill-blue">Microsoft only</span>' : ""}${r.roles_from_groups ? ' <span class="pill pill-blue">Roles from groups</span>' : ""}` : ""}</td>`;
       tr.style.cursor = "pointer";
       tr.addEventListener("click", () => {
+        showAdminUserAccess(r);
         if (qs("adminUsername")) qs("adminUsername").value = r.username;
         if (qs("adminFullName")) qs("adminFullName").value = r.full_name || "";
         if (qs("adminDepartment")) qs("adminDepartment").value = r.department || "";
@@ -199,6 +201,58 @@ function applyAdminArtisanPreset() {
     qs("adminDepartment").value = "Workshop";
   }
   setStatus("Artisan preset applied — set a 4–6 digit PIN, then save user.");
+}
+
+// Remove access / Restore access for the user loaded in the form (api/utils/userAccess.js).
+let adminAccessUser = null;
+function showAdminUserAccess(r) {
+  adminAccessUser = r;
+  const box = qs("adminAccessBox");
+  if (!box) return;
+  box.hidden = false;
+  const removed = !r.active;
+  qs("adminRevokeBtn").hidden = removed;
+  qs("adminRestoreBtn").hidden = !removed;
+  const when = String(r.revoked_at || "").slice(0, 16);
+  qs("adminAccessNote").textContent = removed
+    ? (r.revoked_at
+      ? `Access removed ${when} UTC by ${r.revoked_by || "an administrator"}${r.revoke_reason ? `: ${r.revoke_reason}` : "."}`
+      : "This user is switched off.")
+    : "Removing access signs this person out everywhere and deletes their password, PIN and phone alerts. Their name stays on the records they made.";
+}
+
+async function revokeAdminUser() {
+  const r = adminAccessUser;
+  if (!r) return;
+  const reason = prompt(`Remove ${r.username}'s access to IronLog? They are signed out on every device straight away.\n\nReason (optional):`, "");
+  if (reason === null) return;
+  try {
+    const res = await fetchJson(`${API}/api/auth/users/${encodeURIComponent(r.username)}/revoke`, { method: "POST", body: JSON.stringify({ reason }) });
+    setStatus(`Access removed for ${res.username}. Sessions ended: ${res.ended_sessions}.`);
+    if (qs("adminUsersResult")) qs("adminUsersResult").textContent = "";
+    await loadAdminUsers();
+    showAdminUserAccess({ ...r, active: 0, revoked_at: new Date().toISOString().replace("T", " "), revoked_by: getSessionUser() || "", revoke_reason: reason || null });
+    loadSessions().catch(() => {});
+  } catch (e) {
+    alert(e.message || String(e));
+  }
+}
+
+async function restoreAdminUser() {
+  const r = adminAccessUser;
+  if (!r || !confirm(`Give ${r.username} access to IronLog again?`)) return;
+  try {
+    const res = await fetchJson(`${API}/api/auth/users/${encodeURIComponent(r.username)}/restore`, { method: "POST", body: "{}" });
+    await loadAdminUsers();
+    const pre = qs("adminUsersResult");
+    if (pre) pre.textContent = res.setup_code
+      ? `Setup code for ${res.username}: ${res.setup_code}\nExpires: 7 days. They choose a new password with it.`
+      : `${res.username} can sign in with Microsoft again.`;
+    setStatus(`Access restored for ${res.username}.`);
+    showAdminUserAccess({ ...r, active: 1, revoked_at: null });
+  } catch (e) {
+    alert(e.message || String(e));
+  }
 }
 
 async function saveAdminUser() {
@@ -2033,6 +2087,8 @@ function wireAdminControls() {
     saveMdmPolicies().catch((e) => setStatus("Policy error: " + e.message))
   );
   qs("adminArtisanPresetBtn")?.addEventListener("click", applyAdminArtisanPreset);
+  qs("adminRevokeBtn")?.addEventListener("click", () => revokeAdminUser());
+  qs("adminRestoreBtn")?.addEventListener("click", () => restoreAdminUser());
   qs("saveAdminUserBtn")?.addEventListener("click", () =>
     saveAdminUser().catch((e) => setStatus("Save user error: " + e.message))
   );

@@ -15,7 +15,7 @@
     })();
   </script>
   <script>try{if(localStorage.getItem("ironlog-theme")==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}</script>
-  <link rel="stylesheet" href="./styles.css?v=ms-18" />
+  <link rel="stylesheet" href="./styles.css?v=ms-19" />
 </head>
 <body class="page-shell">
   <div class="sidebar-overlay" id="sidebarOverlay"></div>
@@ -6567,6 +6567,11 @@
                   Save User
                 </button>
                 <p class="muted small" style="margin-top:8px">Click a row in the table to load user details</p>
+                <div id="adminAccessBox" class="admin-access-box" hidden>
+                  <p id="adminAccessNote" class="muted small"></p>
+                  <button id="adminRevokeBtn" type="button" class="btn btn-danger btn-sm" hidden>Remove access</button>
+                  <button id="adminRestoreBtn" type="button" class="btn btn-secondary btn-sm" hidden>Restore access</button>
+                </div>
               </div>
             </div>
           </div>
@@ -8480,11 +8485,11 @@
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="./store-mobile.js?v=2"></script>
   <!-- Main app, split by feature. Order matters: files share one global scope. -->
-  <script src="./i18n.js?v=5"></script>
-  <script src="./i18n-pt.js?v=6"></script>
+  <script src="./i18n.js?v=6"></script>
+  <script src="./i18n-pt.js?v=7"></script>
   <script src="./app-nav.js?v=2"></script>
   <script src="./app/core.js?v=104"></script>
-  <script src="./app/admin.js?v=103"></script>
+  <script src="./app/admin.js?v=105"></script>
   <script src="./app/licence-issuer.js?v=1"></script>
   <script src="./app/inspections.js?v=90"></script>
   <script src="./app/ui-helpers.js?v=89"></script>

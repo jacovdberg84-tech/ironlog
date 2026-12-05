@@ -531,6 +531,10 @@ select, input{
 .orange{background:var(--bg-fffbeb); border:1px solid var(--bd-fcd34d); color:var(--tx-92400e)}
 .blue{background:var(--bg-eff6ff); border:1px solid var(--bd-93c5fd); color:var(--tx-1e3a8a)}
 
+.btn.btn-danger{background:var(--bg-fef2f2); border:1px solid var(--bd-fca5a5); color:var(--tx-991b1b)}
+.btn.btn-danger:hover{filter:brightness(0.97)}
+.admin-access-box{margin-top:12px; padding-top:10px; border-top:1px solid var(--line)}
+.admin-access-box .btn{margin-top:6px}
 .pill-red{background:var(--bg-fef2f2); border:1px solid var(--bd-fca5a5); color:var(--tx-991b1b)}
 .pill-orange{background:var(--bg-fffbeb); border:1px solid var(--bd-fcd34d); color:var(--tx-92400e)}
 .pill-blue{background:var(--bg-eff6ff); border:1px solid var(--bd-93c5fd); color:var(--tx-1e3a8a)}
